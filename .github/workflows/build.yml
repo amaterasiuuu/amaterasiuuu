@@ -14,6 +14,20 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npm install --no-save typescript
+      - run: rm -rf android && npx cap add android
+      - name: Moon launcher icon
+        run: |
+          pip install pillow
+          python3 - <<'EOF'
+          from PIL import Image
+          import shutil
+          src = Image.open('www/icons/icon-512.png')
+          for d, s in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
+              p = f'android/app/src/main/res/mipmap-{d}'
+              for n in ('ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'):
+                  src.resize((s, s), Image.LANCZOS).save(f'{p}/{n}')
+          shutil.rmtree('android/app/src/main/res/mipmap-anydpi-v26', ignore_errors=True)
+          EOF
       - run: npx cap sync android
       - run: chmod +x android/gradlew
       - run: ./gradlew assembleDebug
