@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moon Time Machine</title>
+<meta name="claude:search" content="An interactive moon phase calculator. Pick any date or drag a slider through time to see how the moon looked, its age, illumination and the next full and new moon. Dark night-sky design with a drawn moon and a 30-day phase strip. Also called a lunar calendar or moon phase viewer.">
+<style>
+:root{color-scheme:dark;--bg:#070b18;--bg2:#101a38;--ink:#e9ecf7;--dim:#8d97b8;--gold:#f4d98c;--card:rgba(255,255,255,.06);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(ellipse at 50% 0%,var(--bg2),var(--bg) 70%) fixed;color:var(--ink);font-family:Georgia,"Times New Roman",serif;min-height:100%}
+main{max-width:640px;margin:0 auto;padding:28px 18px 48px;text-align:center}
+h1{font-weight:400;letter-spacing:.18em;text-transform:uppercase;font-size:15px;color:var(--gold);margin:0 0 4px}
+.sub{color:var(--dim);font-size:14px;margin:0 0 18px;font-style:italic}
+#stage{position:relative;width:min(78vw,340px);aspect-ratio:1;margin:8px auto 14px}
+#stage svg{width:100%;height:100%;overflow:visible}
+.phase{font-size:30px;margin:6px 0 2px}
+.date{color:var(--dim);font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.stat{background:var(--card);border-radius:12px;padding:12px 6px}
+.stat b{display:block;font-size:22px;font-weight:400;color:var(--gold)}
+.stat span{font-size:12px;color:var(--dim);font-family:system-ui,sans-serif;letter-spacing:.04em}
+.ctrl{background:var(--card);border-radius:14px;padding:14px;margin:12px 0;font-family:system-ui,sans-serif}
+.ctrl label{display:block;font-size:12px;color:var(--dim);margin-bottom:6px;letter-spacing:.06em;text-transform:uppercase}
+input[type=range]{width:100%;accent-color:var(--gold)}
+input[type=date]{background:#0b1226;color:var(--ink);border:1px solid #2a3560;border-radius:8px;padding:8px 10px;font-size:16px}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+button{background:#1a2550;color:var(--ink);border:1px solid #2f3d78;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+button:hover{background:#243270}
+.next{display:flex;justify-content:space-around;font-size:14px;color:var(--dim);margin-top:6px}
+.next b{color:var(--ink);font-weight:400;display:block;font-size:16px}
+#strip{display:flex;gap:3px;overflow-x:auto;padding:6px 2px}
+#strip svg{flex:0 0 auto;width:26px;height:26px;cursor:pointer;opacity:.75}
+#strip svg.cur{opacity:1;filter:drop-shadow(0 0 4px var(--gold))}
+.note{color:var(--dim);font-size:13px;margin-top:16px;font-style:italic}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#070b18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Moon">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>html{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}#stage{touch-action:pan-y;user-select:none}button{min-height:44px}</style>
+</head>
+<body>
+<main>
+<h1>Moon Time Machine</h1>
+<p class="sub">Slide through the sky, past or future.</p>
+<div id="stage"></div>
+<div class="phase" id="pname"></div>
+<div class="date" id="pdate"></div>
+<div class="stats">
+<div class="stat"><b id="sIll">0%</b><span>ILLUMINATED</span></div>
+<div class="stat"><b id="sAge">0</b><span>DAYS OLD</span></div>
+<div class="stat"><b id="sCyc">0%</b><span>THROUGH CYCLE</span></div>
+</div>
+<div class="ctrl">
+<label for="sl">Drift through time (±180 days)</label>
+<input type="range" id="sl" min="-180" max="180" value="0">
+<div class="row">
+<input type="date" id="dt" aria-label="Pick a date">
+<button id="today">Today</button>
+<button id="bday">Random date</button>
+</div>
+</div>
+<div class="ctrl">
+<label>Next from this date</label>
+<div class="next"><div>Full moon<b id="nF"></b></div><div>New moon<b id="nN"></b></div></div>
+</div>
+<div class="ctrl"><label>The 30 days ahead (tap one)</label><div id="strip"></div></div>
+<p class="note">Computed from the mean synodic month (29.53 days), so phases can be off by up to about half a day. Shown as seen from the Northern Hemisphere; in the south, the moon appears flipped.</p>
+</main>
+<script>
+(function(){
+var SYN=29.530588853, REF=Date.UTC(2000,0,6,18,14), DAY=86400000;
+var base=new Date(); base=new Date(Date.UTC(base.getFullYear(),base.getMonth(),base.getDate(),12));
+var cur=new Date(base);
+var $=function(i){return document.getElementById(i)};
+function age(t){var d=(t-REF)/DAY;return ((d%SYN)+SYN)%SYN}
+function name(a){var f=a/SYN;
+ if(f<.03||f>.97)return"New Moon ";
+ if(f<.22)return"Waxing Crescent";if(f<.28)return"First Quarter";if(f<.47)return"Waxing Gibbous";
+ if(f<.53)return"Full Moon";if(f<.72)return"Waning Gibbous";if(f<.78)return"Last Quarter";return"Waning Crescent"}
+function moonSVG(a,big,id){
+ var r=big?100:12,c=big?120:12,S=big?240:24,ph=2*Math.PI*a/SYN,k=Math.cos(ph),rx=Math.abs(k)*r,wax=a<SYN/2;
+ var lit="M"+c+" "+(c-r)+" A"+r+" "+r+" 0 0 1 "+c+" "+(c+r)+" A"+rx.toFixed(2)+" "+r+" 0 0 "+(k>=0?0:1)+" "+c+" "+(c-r)+"Z";
+ var g='<svg viewBox="0 0 '+S+' '+S+'" role="img" aria-label="'+name(a)+'">';
+ if(big){g+='<defs><radialGradient id="gl"><stop offset="60%" stop-color="#f4d98c" stop-opacity=".28"/><stop offset="100%" stop-color="#f4d98c" stop-opacity="0"/></radialGradient>'+
+  '<radialGradient id="mg" cx="40%" cy="38%"><stop offset="0%" stop-color="#fffbe9"/><stop offset="100%" stop-color="#d9d2b4"/></radialGradient></defs>'+
+  '<circle cx="120" cy="120" r="'+(60+90*Math.sin(ph/2)*Math.sin(ph/2)*0+95)+'" fill="url(#gl)" opacity="'+(.25+.75*(1-k)/2).toFixed(2)+'"/>'}
+ g+='<circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="#1a2140"/>';
+ g+='<g transform="'+(wax?'':'translate('+2*c+',0) scale(-1,1)')+'"><path d="'+lit+'" fill="'+(big?'url(#mg)':'#f1e9c8')+'"/></g>';
+ if(big){g+='<g fill="#000" opacity=".12"><circle cx="95" cy="90" r="16"/><circle cx="145" cy="120" r="22"/><circle cx="110" cy="155" r="12"/><circle cx="150" cy="75" r="9"/><circle cx="80" cy="130" r="8"/></g>';
+  g+='<circle cx="120" cy="120" r="100" fill="none" stroke="#fff" stroke-opacity=".08"/>'}
+ return g+'</svg>'}
+function fmt(t,o){return new Date(t).toLocaleDateString('en-US',Object.assign({timeZone:'UTC'},o))}
+function nextEvt(t,half){var d=(t-REF)/DAY,n=Math.ceil((d-half)/SYN);return REF+(n*SYN+half)*DAY}
+function iso(t){return new Date(t).toISOString().slice(0,10)}
+function render(){
+ var t=cur.getTime(),a=age(t),ill=(1-Math.cos(2*Math.PI*a/SYN))/2;
+ $('stage').innerHTML=moonSVG(a,true);
+ $('pname').textContent=name(a);
+ $('pdate').textContent=fmt(t,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+ $('sIll').textContent=Math.round(ill*100)+'%';
+ $('sAge').textContent=a.toFixed(1);
+ $('sCyc').textContent=Math.round(a/SYN*100)+'%';
+ $('nF').textContent=fmt(nextEvt(t,SYN/2),{month:'short',day:'numeric',year:'numeric'});
+ $('nN').textContent=fmt(nextEvt(t,0),{month:'short',day:'numeric',year:'numeric'});
+ $('dt').value=iso(t);
+ $('sl').value=Math.max(-180,Math.min(180,Math.round((t-base.getTime())/DAY)));
+ var s='';for(var i=0;i<30;i++){var tt=t+i*DAY;s+='<span data-i="'+i+'">'+moonSVG(age(tt),false).replace('<svg','<svg class="'+(i==0?'cur':'')+'"')+'</span>'}
+ $('strip').innerHTML=s}
+$('sl').oninput=function(){cur=new Date(base.getTime()+ +this.value*DAY);render()};
+$('dt').onchange=function(){var v=this.value.split('-');if(v.length==3){cur=new Date(Date.UTC(+v[0],+v[1]-1,+v[2],12));render()}};
+$('today').onclick=function(){cur=new Date(base);render()};
+$('bday').onclick=function(){cur=new Date(Date.UTC(1900+Math.floor(Math.random()*250),Math.floor(Math.random()*12),1+Math.floor(Math.random()*28),12));render()};
+$('strip').onclick=function(e){var n=e.target.closest('span');if(n){cur=new Date(cur.getTime()+ +n.dataset.i*DAY);render()}};
+render();
+})();
+
+// swipe the moon left/right to move one day at a time
+(function(){var st=document.getElementById('stage'),sl=document.getElementById('sl'),x0=null,acc=0;
+function step(n){sl.value=+sl.value+n;sl.oninput()}
+st.addEventListener('pointerdown',function(e){x0=e.clientX;acc=0});
+window.addEventListener('pointermove',function(e){if(x0===null)return;var d=e.clientX-x0;
+ while(Math.abs(d-acc)>=18){var n=d>acc?-1:1;acc+=(d>acc?18:-18);step(n)}});
+window.addEventListener('pointerup',function(){x0=null});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+})();
+</script>
+</body>
+</html>
